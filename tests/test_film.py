@@ -97,7 +97,9 @@ def _fixtures(root: Path) -> None:
         "book_id": BID, "title": "测试绘本", "fps": 24,
         "pages": [
             {"id": "p01", "kind": "cover", "source_page": 1, "art": "art/p01.jpg",
-             "art_w": 800, "art_h": 800, "source_w": 1600, "source_h": 1600},
+             "art_w": 800, "art_h": 800, "source_w": 1600, "source_h": 1600,
+             "spots": [{"name": "封面城堡", "box": [0.1, 0.1, 0.2, 0.2],
+                        "desc": "封面测试"}]},
             {"id": "p02", "kind": "page", "source_page": 2, "art": "art/p02.jpg",
              "art_w": 800, "art_h": 450, "source_w": 2000, "source_h": 900},
             {"id": "p03", "kind": "page", "source_page": 3, "art": "art/p03.jpg",
@@ -105,6 +107,14 @@ def _fixtures(root: Path) -> None:
             {"id": "p04", "kind": "page", "source_page": 4, "art": "art/p04.jpg",
              "art_w": 800, "art_h": 450},
         ]}, ensure_ascii=False))
+    # backend data book carries the official 50-query script
+    _write(root / "data" / "books" / BID / "book.json", json.dumps({
+        "id": BID,
+        "script": {"items": [
+            {"no": 1, "text": "找到积木城堡", "scene_query": "积木城堡",
+             "page": 2, "type": "find_scene"},
+        ]},
+    }, ensure_ascii=False))
     # the real source page for p03: 2000x900, read with PIL by the server
     jpg = root / "books" / BID / "pages" / "p03.jpg"
     jpg.parent.mkdir(parents=True, exist_ok=True)
@@ -234,6 +244,11 @@ def test_timeline_backfills_source_size():
     assert page["art_rect"] == [640, 135, 600, 450]
     assert page["ocr_lines"][0]["box"] == [231, 164, 757, 242]
     assert page["spots"][0]["box"] == [600, 400, 300, 200]
+
+    # old timelines without cover spots get them from reader/book.json
+    assert by_id["p01"]["spots"][0]["name"] == "封面城堡"
+    # the official query script is exposed for page-accurate find
+    assert payload["script"]["items"][0]["scene_query"] == "积木城堡"
 
 
 def test_timeline_missing_book_is_404_json():

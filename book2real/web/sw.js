@@ -14,7 +14,7 @@
  * install.
  */
 
-const CACHE_V = "b2r-v1";                 // keep in sync with offline.js
+const CACHE_V = "b2r-v2";                 // keep in sync with offline.js
 const CACHE_NAME = `b2r-cache-${CACHE_V}`;
 
 /* the required shell: the page and the two files it cannot run without */

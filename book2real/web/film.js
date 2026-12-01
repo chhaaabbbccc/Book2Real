@@ -593,11 +593,49 @@ function bestSpotInSegment(seg, tokens) {
   return best;
 }
 
+function chineseNumber(text) {
+  const digits = { "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+                   "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
+  const units = { "十": 10, "百": 100, "千": 1000 };
+  let total = 0, digit = 0;
+  for (const ch of String(text || "")) {
+    if (ch in digits) digit = digits[ch];
+    else if (ch in units) { total += (digit || 1) * units[ch]; digit = 0; }
+  }
+  return total + digit;
+}
+
+function pageFromQuery(raw) {
+  const q = String(raw || "");
+  let m = q.match(/第\s*([0-9]+|[零〇一二两三四五六七八九十百千]+)\s*[页頁]/);
+  if (m) return m[1].match(/\d+/) ? Number(m[1]) : chineseNumber(m[1]);
+  m = q.match(/page\s+(\d+)/i);
+  return m ? Number(m[1]) : null;
+}
+
 function runFind(raw) {
   const q = String(raw || "").trim();
   if (!q) { toast("先说一句要找什么，比如「找到搭了九块积木的画面」"); return; }
   const tokens = Array.from(new Set(tokensOf(cleanQuery(q)).concat(bridgeTokens(q))));
   if (!tokens.length) { toast("这句话里没听出要找的词，再试一次？"); return; }
+
+  // 0) 明确说了页码（第 5 页 / page 5）就按页码锁段，不再做全书模糊检索。
+  const explicitPage = pageFromQuery(q);
+  if (explicitPage) {
+    const pageSeg = bestSegmentForPage(explicitPage, tokens);
+    if (pageSeg) {
+      jump(pageSeg.i, 0.5, true, true);
+      const direct = (pageSeg.seg.spots || []).find(s => s.name && String(raw).includes(s.name));
+      const hit = direct
+        ? { spot: direct, i: (pageSeg.seg.spots || []).indexOf(direct) }
+        : bestSpotInSegment(pageSeg.seg, tokens);
+      if (hit) { selectSpot(pageSeg.seg, hit.spot, hit.i); return; }
+      state.selectedSpot = null;
+      clearMark();
+      showDesc("找到了第 " + explicitPage + " 页", sceneText(pageSeg.seg) + "\n（" + pageName(pageSeg.seg) + "）");
+      return;
+    }
+  }
 
   // 1) 官方 query 脚本：先按 page 锁段，再选段内最匹配的一镜。
   const script = findScriptMatch(q);
@@ -622,10 +660,12 @@ function runFind(raw) {
 
   // 2) 没有脚本命中：退回页/段文本 + spot + OCR 的加权检索。
   let best = null;
+  const curPage = currentSeg() && currentSeg().source_page;
   state.segs.forEach((seg, i) => {
     if (!seg.art_rect) return;
     const hit = scoreSeg(seg, tokens);
-    if (hit.score > 0 && (!best || hit.score > best.hit.score)) best = { i: i, seg: seg, hit: hit };
+    const score = hit.score * (curPage && Number(seg.source_page) === Number(curPage) ? 1.08 : 1);
+    if (score > 0 && (!best || score > best.score)) best = { i: i, seg: seg, hit: hit, score: score };
   });
   if (!best) { toast("没找到「" + q + "」，换个说法再试试"); return; }
 

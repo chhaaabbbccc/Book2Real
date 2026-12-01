@@ -12,7 +12,7 @@
  * page is a cache hit with or without the SW alive.
  */
 
-const CACHE_V = "b2r-v1";                     // keep in sync with sw.js
+const CACHE_V = "b2r-v2";                     // keep in sync with sw.js
 const CACHE_NAME = `b2r-cache-${CACHE_V}`;
 const STORE_KEY = "b2r.offline.books";
 const INSECURE_REASON = "离线缓存不可用（需要 https 或 localhost）";

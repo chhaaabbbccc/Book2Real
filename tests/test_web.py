@@ -162,7 +162,8 @@ def test_reader_html_has_the_panel_offscreen_and_honest_controls():
     html = _read("reader.html")
     for el_id in ["qaPanel", "qaBody", "qaInput", "qaSend", "qaClose",
                   "btnAsk", "btnMic", "btnOffline", "offlineModal",
-                  "offlineNote", "offlineDownload", "offlineStage"]:
+                  "offlineNote", "offlineDownload", "offlineStage",
+                  "btnSpots", "spotDrawer", "spotList", "spotTabBook"]:
         assert f'id="{el_id}"' in html, f"reader.html is missing #{el_id}"
     assert 'rel="manifest"' in html
     assert 'id="modalBackdrop"' in html, "the Q&A panel needs the shared backdrop to close on tap"
@@ -170,7 +171,7 @@ def test_reader_html_has_the_panel_offscreen_and_honest_controls():
 
 def test_new_controls_are_at_least_44px_and_use_the_existing_palette():
     css = _read("reader.css")
-    for sel in ["#btnAsk", "#btnMic", "#btnOffline", ".qa-x"]:
+    for sel in ["#btnAsk", "#btnMic", "#btnOffline", ".qa-x", ".spot-tab"]:
         block = css[css.index(sel): css.index(sel) + 260]
         assert "44px" in block, f"{sel} needs a >=44px touch target"
     # no new colour literals beyond the five palette variables already at the top
@@ -286,8 +287,8 @@ process.stdout.write(JSON.stringify({{ available: st.available, secure: st.secur
     out = _node_module_func(code)
     assert out["available"] is False, "node is not a secure context: available must be false"
     assert "离线缓存不可用" in out["reason"] and "localhost" in out["reason"]
-    assert out["cacheVersion"] == "b2r-v1"
-    assert out["cacheName"] == "b2r-cache-b2r-v1"
+    assert out["cacheVersion"] == "b2r-v2"
+    assert out["cacheName"] == "b2r-cache-b2r-v2"
 
 
 def test_qa_ask_never_throws_without_a_backend():

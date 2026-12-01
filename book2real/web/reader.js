@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const state = { books: [], book: null, index: 0, pinyin: true, size: 46, wordAt: [], currentWord: null,
-                currentSpots: [], spotIndex: -1 };
+                currentSpots: [], spotIndex: -1, spotTab: "page" };
 window.addEventListener("error", (e) => {
   const t = document.getElementById("toast");
   if (t) { t.textContent = "脚本错误：" + (e.message || "unknown"); t.hidden = false; }
@@ -209,13 +209,40 @@ function resolveSpots(page) {
   });
 }
 
+function spotArea(box) {
+  return Math.max(0, (Number(box[2]) || 0) * (Number(box[3]) || 0));
+}
+
+function spotAtPointer(page, spots, ev) {
+  const stage = $("#artStage");
+  const r = stage.getBoundingClientRect();
+  const ar = (page.art_w || 4) / (page.art_h || 3);
+  let w = r.width, h = w / ar;
+  if (h > r.height) { h = r.height; w = h * ar; }
+  const ox = (r.width - w) / 2, oy = (r.height - h) / 2;
+  const u = (ev.clientX - r.left - ox) / (w || 1);
+  const v = (ev.clientY - r.top - oy) / (h || 1);
+  const hits = (spots || []).map((spot, i) => {
+    const b = (spot.box || []).map(n => Math.max(0, Math.min(1, Number(n) || 0)));
+    return { spot, i, box: b, area: spotArea(b) };
+  }).filter(hit => hit.box.length >= 4 &&
+    u >= hit.box[0] && u <= hit.box[0] + hit.box[2] &&
+    v >= hit.box[1] && v <= hit.box[1] + hit.box[3]);
+  hits.sort((a, b) => a.area - b.area);
+  return hits[0] || null;
+}
+
 function renderArt(page) {
   const layers = $("#artLayers");
   if (state._animId) { cancelAnimationFrame(state._animId); state._animId = null; }
   layers.innerHTML = "";
   const base = `/books/${encodeURIComponent(state.book.book_id)}/reader/`;
   if (page.rig && page.rig.image) {
-    renderRig(page, page.rig, base);
+    if (typeof renderRig === "function") {
+      renderRig(page, page.rig, base);
+    } else {
+      layers.innerHTML = `<div class="art-img art-one" style="background-image:url('${base}${esc(page.rig.image)}')"></div>`;
+    }
   } else if (page.art_fg && page.art_bg) {
     layers.innerHTML = `<div class="art-img art-bg" style="background-image:url('${base}${esc(page.art_bg)}')"></div>
       <div class="art-img art-fg" style="background-image:url('${base}${esc(page.art_fg)}')"></div>`;
@@ -257,7 +284,13 @@ function renderArt(page) {
     btn.className = "spot"; btn.dataset.i = i; btn.dataset.name = s.name || "";
     btn.title = s.desc ? `${s.name}：${s.desc}` : (s.name || "可点元素");
     btn.innerHTML = `<i aria-hidden="true"></i><span>${esc(s.name)}</span>`;
-    btn.onclick = (e) => { e.stopPropagation(); showSpot(s); if (s.cid) openStage(castList().find(c => c.id === s.cid)); };
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const hit = spotAtPointer(page, pageSpots, e);
+      const chosen = hit ? hit.spot : s;
+      showSpot(chosen);
+      if (chosen.cid) openStage(castList().find(c => c.id === chosen.cid));
+    };
     spots.appendChild(btn);
   });
   state.layoutSpots = () => {
@@ -295,41 +328,82 @@ function updateSpotButton(n) {
 function markSelectedSpot(i) {
   state.spotIndex = i;
   $$("#spots .spot").forEach((btn, n) => btn.classList.toggle("selected", n === i));
-  $$("#spotList .spot-row").forEach((row, n) => row.classList.toggle("selected", n === i));
+  $$("#spotList .spot-row").forEach(row => {
+    const samePage = row.dataset.page == null || +row.dataset.page === state.index;
+    row.classList.toggle("selected", samePage && +row.dataset.i === i);
+  });
+}
+
+function spotRowHtml(s, i, pageIndex) {
+  const pg = pageIndex == null ? "" : ` data-page="${pageIndex}"`;
+  return `
+    <button class="spot-row" data-i="${i}"${pg} type="button">
+      <em class="spot-row-meta">可点 ${i + 1}</em>
+      <b>${esc(s.name || "画面里的东西")}</b>
+      <span>${esc(s.desc || "点一下看看这里有什么。")}</span>
+    </button>`;
+}
+
+function renderSpotDrawer() {
+  if (!state.book) return;
+  const page = state.book.pages[state.index];
+  const total = state.book.pages.reduce((n, p) => n + resolveSpots(p).length, 0);
+  const tab = state.spotTab === "book" ? "book" : "page";
+  const title = $("#spotDrawerTitle");
+  const note = $("#spotDrawerNote");
+  const list = $("#spotList");
+  $("#spotTabPage").classList.toggle("on", tab === "page");
+  $("#spotTabBook").classList.toggle("on", tab === "book");
+
+  if (tab === "book") {
+    if (title) title.textContent = `全书 · ${total} 个可点元素`;
+    if (note) note.textContent = "按页列出全书可点元素；点一行会跳到那一页并定位到对应框。";
+    if (!list) return;
+    let html = "";
+    state.book.pages.forEach((p, pi) => {
+      const ps = resolveSpots(p);
+      if (!ps.length) return;
+      html += `<div class="spot-group">第 ${p.source_page || pi + 1} 页 · ${ps.length} 个</div>`;
+      html += ps.map((s, si) => spotRowHtml(s, si, pi)).join("");
+    });
+    list.innerHTML = html || `<div class="spot-empty">这本书还没有预标注的可点元素。</div>`;
+  } else {
+    const spots = resolveSpots(page);
+    state.currentSpots = spots;
+    const pageNo = page.source_page || state.index + 1;
+    if (title) title.textContent = spots.length
+      ? `第 ${pageNo} 页 · ${spots.length} 个（全书 ${total}）`
+      : `第 ${pageNo} 页 · 可点元素（全书 ${total}）`;
+    if (note) note.textContent = spots.length
+      ? `全书共 ${total} 个可点元素；这是这一页的 ${spots.length} 个。点一行会定位到画面上的对应区域。`
+      : `全书共 ${total} 个可点元素，这一页没有预标注。你仍然可以点画面任意位置提问。`;
+    if (!list) return;
+    list.innerHTML = spots.length ? spots.map((s, i) => spotRowHtml(s, i)).join("")
+      : `<div class="spot-empty">这一页没有预标注的可点元素。你仍然可以点画面任意位置提问。</div>`;
+  }
+  $$(".spot-row", list).forEach(row => {
+    row.onclick = () => {
+      const i = +row.dataset.i;
+      if (row.dataset.page != null) {
+        const pi = +row.dataset.page;
+        const s = resolveSpots(state.book.pages[pi])[i];
+        closeSpotDrawer();
+        go(pi);
+        setTimeout(() => showSpot(s), 0);
+      } else {
+        const s = resolveSpots(page)[i];
+        closeSpotDrawer();
+        showSpot(s);
+      }
+    };
+  });
+  markSelectedSpot(state.spotIndex);
 }
 
 function openSpotDrawer() {
   if (!state.book) return;
-  const page = state.book.pages[state.index];
-  const spots = resolveSpots(page);
-  state.currentSpots = spots;
-  const title = $("#spotDrawerTitle");
-  const pageNo = page.source_page || state.index + 1;
-  const total = state.book.pages.reduce((n, p) => n + resolveSpots(p).length, 0);
-  if (title) title.textContent = spots.length
-    ? `第 ${pageNo} 页 · ${spots.length} 个（全书 ${total}）`
-    : `第 ${pageNo} 页 · 可点元素（全书 ${total}）`;
-  const note = $("#spotDrawerNote");
-  if (note) note.textContent = spots.length
-    ? `全书共 ${total} 个可点元素；这是这一页的 ${spots.length} 个。点一行会定位到画面上的对应区域。`
-    : `全书共 ${total} 个可点元素，这一页没有预标注。你仍然可以点画面任意位置提问。`;
-  const list = $("#spotList");
-  if (list) {
-    list.innerHTML = spots.length ? spots.map((s, i) => `
-      <button class="spot-row" data-i="${i}" type="button">
-        <em class="spot-row-meta">可点 ${i + 1}</em>
-        <b>${esc(s.name || "画面里的东西")}</b>
-        <span>${esc(s.desc || "点一下看看这里有什么。")}</span>
-      </button>`).join("") : `<div class="spot-empty">这一页没有预标注的可点元素。你仍然可以点画面任意位置提问。</div>`;
-    $$(".spot-row", list).forEach(row => {
-      row.onclick = () => {
-        const i = +row.dataset.i;
-        closeSpotDrawer();
-        showSpot(spots[i]);
-      };
-    });
-  }
-  markSelectedSpot(state.spotIndex);
+  if (state.spotTab !== "book") state.spotTab = "page";
+  renderSpotDrawer();
   $("#spotDrawer").hidden = false;
   $("#modalBackdrop").hidden = false;
 }
@@ -618,6 +692,8 @@ $("#btnChars").onclick = () => {
 $("#charClose").onclick = closeAll;
 $("#btnSpots").onclick = openSpotDrawer;
 $("#spotClose").onclick = closeSpotDrawer;
+$("#spotTabPage").onclick = () => { state.spotTab = "page"; renderSpotDrawer(); };
+$("#spotTabBook").onclick = () => { state.spotTab = "book"; renderSpotDrawer(); };
 
 let beatTimers = [];
 let idleAnims = [];
