@@ -283,6 +283,7 @@ function renderArt(page) {
     const btn = document.createElement("button");
     btn.className = "spot"; btn.dataset.i = i; btn.dataset.name = s.name || "";
     btn.title = s.desc ? `${s.name}：${s.desc}` : (s.name || "可点元素");
+    btn.setAttribute("aria-label", s.desc ? `${s.name}：${s.desc}` : (s.name || "可点元素"));
     btn.innerHTML = `<i aria-hidden="true"></i><span>${esc(s.name)}</span>`;
     btn.onclick = (e) => {
       e.stopPropagation();

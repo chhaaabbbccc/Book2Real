@@ -462,9 +462,12 @@ function step(dir) {
 /* "找到搭了九块积木的画面" must be reduced to 搭了九块积木 before scoring. */
 const HEADS = ["帮我找找", "帮我找一下", "帮我找", "给我找", "能不能找到", "我想看看",
                "我想看", "让我看看", "找一下", "搜一下", "搜索", "定位到", "定位",
-               "跳到", "翻到", "播放到", "找到", "看看", "看一下", "找"];
+               "跳到", "翻到", "播放到", "找到", "看看", "看一下", "找",
+               "showmethe", "showme", "findthe", "find", "whereis", "wheres",
+               "lookfor", "locate"];
 const TAILS = ["的画面", "的镜头", "的地方", "的时候", "那一幕", "这个画面",
-               "那个画面", "画面", "镜头", "在哪里", "在哪儿", "在哪"];
+               "那个画面", "画面", "镜头", "在哪里", "在哪儿", "在哪",
+               "scene", "moment", "part"];
 
 function cleanQuery(raw) {
   const original = String(raw || "").toLowerCase().trim();
@@ -538,12 +541,17 @@ const BRIDGE = [
   ["机器人", ["robot"]], ["游戏机", ["arcade", "machine"]],
   ["爆米花", ["popcorn"]], ["汽车", ["car"]], ["电影", ["cinema", "film"]],
   ["生日卡片", ["birthday", "card"]], ["卡片", ["card"]],
+  ["黄米团", ["huangmituan", "dog", "puppy"]],
   ["积木城堡", ["castle"]], ["城堡", ["castle"]], ["小狗", ["dog"]],
 ];
 
 function bridgeTokens(q) {
   const extra = [];
-  BRIDGE.forEach(([zh, words]) => { if (q.includes(zh)) extra.push(...words); });
+  const low = String(q || "").toLowerCase();
+  BRIDGE.forEach(([zh, words]) => {
+    if (low.includes(zh)) extra.push(...words);
+    else if (words.some(w => low.includes(w))) extra.push(zh);
+  });
   return extra;
 }
 
