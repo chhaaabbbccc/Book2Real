@@ -21,6 +21,8 @@ const state = {
   mark: null,          // { id, rect: [u0,v0,u1,v1], label }
   scrubbing: false,
   listening: false,
+  showSpots: true,
+  selectedSpot: null,  // { id, i }
 };
 
 window.addEventListener("error", (e) => {
@@ -107,6 +109,8 @@ async function loadFilm(book) {
   $("#segLabel").textContent = segLabel(state.segs[0]);
 
   wire();
+  renderSpotPanel();
+  paint();
   if (data.mapping === "fallback") {
     toast("这一版时间轴没有源页尺寸，框的位置按 art 尺寸估算。", 4200);
   }
@@ -137,12 +141,22 @@ function normBox(seg, x0, y0, x1, y1) {
 }
 
 function spotNorm(seg, spot) {
-  // curation.json stores spots as normalised [x, y, w, h] of the page, not in
-  // source pixels; dividing by source_w here was the 12 px "box" bug.
+  // 两种历史数据都兼容：curation 用 0–1 归一化 [x,y,w,h]；
+  // 早期时间轴/测试夹具用源页像素 [x,y,w,h]。像素框若直接当 0–1 用，
+  // 掩膜会缩成左上角一个点——这是“可点元素不精确”的主要来源之一。
   const b = (spot && spot.box) || [0, 0, 0, 0];
+  const v = [0, 1, 2, 3].map(k => Number(b[k]) || 0);
+  const src = sourceOf(seg);
+  if (Math.max(...v.map(Math.abs)) > 1.5 && src.w > 0 && src.h > 0) {
+    return [v[0] / src.w, v[1] / src.h, (v[0] + v[2]) / src.w, (v[1] + v[3]) / src.h];
+  }
   const c = (n) => Math.min(1, Math.max(0, Number(n) || 0));
-  const x0 = c(b[0]), y0 = c(b[1]);
-  return [x0, y0, c(x0 + (b[2] || 0)), c(y0 + (b[3] || 0))];
+  const x0 = c(v[0]), y0 = c(v[1]);
+  return [x0, y0, c(x0 + v[2]), c(y0 + v[3])];
+}
+
+function spotArea(nb) {
+  return Math.max(0, (nb[2] - nb[0]) * (nb[3] - nb[1]));
 }
 
 function ocrNorm(seg, line) {
@@ -173,6 +187,61 @@ function insideBox(u, v, nb, gap) {
   return u >= nb[0] - g && u <= nb[2] + g && v >= nb[1] - g && v <= nb[3] + g;
 }
 
+function roundRectPath(x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, rr);
+  else {
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+}
+
+/** Draw every clickable spot on the current frame, so they are visible before
+ *  the user guesses where to click. Selected spot gets the stronger outline. */
+function drawSpotOverlays(seg, fit) {
+  if (!state.showSpots || !seg || !seg.art_rect) return;
+  const spots = seg.spots || [];
+  if (!spots.length) return;
+  const s = fit.s;
+  ctx.save();
+  spots.forEach((spot, i) => {
+    const box = frameOf(seg, spotNorm(seg, spot));
+    if (!box) return;
+    const x = fit.ox + box[0] * s;
+    const y = fit.oy + box[1] * s;
+    const w = Math.max(10, (box[2] - box[0]) * s);
+    const h = Math.max(10, (box[3] - box[1]) * s);
+    const selected = state.selectedSpot && state.selectedSpot.id === seg.id && state.selectedSpot.i === i;
+    roundRectPath(x, y, w, h, Math.min(14, w / 4, h / 4));
+    ctx.fillStyle = selected ? "rgba(255,205,96,0.20)" : "rgba(255,205,96,0.08)";
+    ctx.fill();
+    ctx.setLineDash(selected ? [] : [6, 5]);
+    ctx.strokeStyle = selected ? "#fff3cf" : "rgba(255,205,96,0.78)";
+    ctx.lineWidth = selected ? 3 : 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const label = String(spot.name || "").trim();
+    if (!label) return;
+    ctx.font = '600 12px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+    const tw = Math.min(180, ctx.measureText(label).width + 14);
+    const lx = Math.max(2, Math.min(x, fit.w - tw - 2));
+    const ly = y >= 24 ? y - 21 : y + h + 5;
+    roundRectPath(lx, ly, tw, 18, 7);
+    ctx.fillStyle = selected ? "rgba(47,42,36,0.94)" : "rgba(20,17,15,0.78)";
+    ctx.fill();
+    ctx.fillStyle = selected ? "#ffcd60" : "#fff6e4";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, lx + 7, ly + 9.5, tw - 12);
+  });
+  ctx.restore();
+}
+
 /* ---------------------------------------------------------------- canvas */
 function paint() {
   const fit = fitBox();
@@ -187,6 +256,8 @@ function paint() {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
+
+  drawSpotOverlays(currentSeg(), fit);
 
   const mark = state.mark;
   if (!mark || !mark.rect) return;
@@ -228,8 +299,72 @@ function setMark(seg, nb, label) {
 }
 
 function clearMark() {
-  if (!state.mark) return;
+  if (!state.mark) {
+    state.selectedSpot = null;
+    paint();
+    return;
+  }
   state.mark = null;
+  state.selectedSpot = null;
+  paint();
+}
+
+/* ---------------------------------------------------------------- spots */
+function spotAt(seg, u, v) {
+  if (!seg) return null;
+  const hits = (seg.spots || []).map((spot, i) => ({ spot: spot, i: i, nb: spotNorm(seg, spot) }))
+    .filter(h => insideBox(u, v, h.nb, 0.005))
+    .sort((a, b) => spotArea(a.nb) - spotArea(b.nb));
+  return hits[0] || null;
+}
+
+function selectSpot(seg, spot, i) {
+  const idx = state.segs.indexOf(seg);
+  if (idx >= 0) jump(idx, 0.5, true, true);
+  state.selectedSpot = { id: seg.id, i: i };
+  setMark(seg, spotNorm(seg, spot), spot.name || "");
+  showInfo("画面里的东西", spot.name || "这里有一处细节", spot.desc || "",
+           "来自 " + pageName(seg));
+  renderSpotPanel();
+}
+
+function renderSpotPanel() {
+  const seg = currentSeg();
+  const spots = (seg && seg.spots) || [];
+  const btn = $("#btnSpots");
+  if (btn) btn.textContent = spots.length ? `可点元素 ${spots.length}` : "可点元素";
+  const panel = $("#spotPanel");
+  if (!panel || panel.hidden) return;
+  const title = $("#spotPanelTitle");
+  const note = $("#spotPanelNote");
+  const total = state.segs.reduce((n, s) => n + ((s.spots || []).length), 0);
+  if (title) title.textContent = `${pageName(seg)} · ${spots.length} 个（全书 ${total}）`;
+  if (note) note.textContent = spots.length
+    ? `全书共 ${total} 个可点元素；这一帧 ${spots.length} 个。带虚线/描边的框就是可点元素，点一行或直接点画面。`
+    : `全书共 ${total} 个可点元素，这一帧没有预标注。点画面任意位置，仍然可以问“这里是什么”。`;
+  const list = $("#spotList");
+  if (!list) return;
+  list.innerHTML = spots.length ? spots.map((spot, i) => `
+    <button class="spot-row" data-i="${i}" type="button">
+      <em class="spot-row-meta">可点 ${i + 1}</em>
+      <b>${esc(spot.name || "画面里的东西")}</b>
+      <span>${esc(spot.desc || "点一下看看这里有什么。")}</span>
+    </button>`).join("") : `<div class="spot-empty">这一帧没有预标注的可点元素。点画面任意位置，仍然可以问“这里是什么”。</div>`;
+  $$(".spot-row", list).forEach(row => {
+    const i = +row.dataset.i;
+    row.onclick = () => selectSpot(seg, spots[i], i);
+  });
+}
+
+function toggleSpotPanel(force) {
+  const panel = $("#spotPanel");
+  if (!panel) return;
+  const open = force == null ? panel.hidden : force;
+  panel.hidden = !open;
+  if (open) {
+    state.showSpots = true;
+    renderSpotPanel();
+  }
   paint();
 }
 
@@ -299,15 +434,20 @@ function seekTo(t) {
   else video.addEventListener("loadedmetadata", go, { once: true });
 }
 
-function jump(i, offset, pause) {
+function jump(i, offset, pause, fraction) {
   const seg = state.segs[i];
   if (!seg) return;
   state.cur = i;
+  if (state.selectedSpot && state.selectedSpot.id !== seg.id) state.selectedSpot = null;
   if (pause !== false) video.pause();
-  const t = Math.min((seg.t0 || 0) + (offset == null ? 0.35 : offset),
+  const dur = Math.max(0, (seg.t1 || 0) - (seg.t0 || 0));
+  const delta = fraction ? dur * (offset == null ? 0.5 : offset) : (offset == null ? 0.5 : offset);
+  const t = Math.min((seg.t0 || 0) + delta,
                      Math.max((seg.t0 || 0), (seg.t1 || 0) - 0.05));
   seekTo(t);
   $("#segLabel").textContent = segLabel(seg);
+  renderSpotPanel();
+  paint();
 }
 
 function step(dir) {
@@ -407,12 +547,80 @@ function bridgeTokens(q) {
   return extra;
 }
 
+function scriptScore(q, field) {
+  const f = cleanQuery(field);
+  if (!f) return 0;
+  if (f === q) return 1;
+  if (q.length >= 2 && (f.includes(q) || q.includes(f))) return 0.9;
+  return coverage(tokensOf(q), f);
+}
+
+/** Match the official 50-query script first: page number is more reliable than
+ *  scoring every segment's text, and it fixes "找到了但跳错页" cases. */
+function findScriptMatch(raw) {
+  const q = cleanQuery(raw);
+  if (!q || q.length < 2) return null;
+  const items = (state.data && state.data.script && state.data.script.items) || [];
+  let best = null;
+  items.forEach(item => {
+    if (!item || item.type === "playback") return;
+    [item.scene_query, item.text, item.text_query, item.click && item.click.target]
+      .filter(Boolean)
+      .forEach(field => {
+        const score = scriptScore(q, field);
+        if (!best || score > best.score) best = { item: item, score: score };
+      });
+  });
+  return best && best.score >= 0.58 ? best : null;
+}
+
+function bestSegmentForPage(page, tokens) {
+  let best = null;
+  state.segs.forEach((seg, i) => {
+    if (!seg.art_rect || Number(seg.source_page) !== Number(page)) return;
+    const hit = scoreSeg(seg, tokens);
+    if (!best || hit.score > best.score) best = { i: i, seg: seg, score: hit.score };
+  });
+  return best;
+}
+
+function bestSpotInSegment(seg, tokens) {
+  let best = null;
+  (seg.spots || []).forEach((spot, i) => {
+    const cov = coverage(tokens, (spot.name || "") + " " + (spot.desc || ""));
+    if (cov > 0 && (!best || cov > best.cov)) best = { spot: spot, i: i, cov: cov };
+  });
+  return best;
+}
+
 function runFind(raw) {
   const q = String(raw || "").trim();
   if (!q) { toast("先说一句要找什么，比如「找到搭了九块积木的画面」"); return; }
   const tokens = Array.from(new Set(tokensOf(cleanQuery(q)).concat(bridgeTokens(q))));
   if (!tokens.length) { toast("这句话里没听出要找的词，再试一次？"); return; }
 
+  // 1) 官方 query 脚本：先按 page 锁段，再选段内最匹配的一镜。
+  const script = findScriptMatch(q);
+  if (script) {
+    const pageSeg = bestSegmentForPage(script.item.page, tokens);
+    if (pageSeg) {
+      jump(pageSeg.i, 0.5, true, true);
+      const direct = (pageSeg.seg.spots || []).find(s => s.name && String(raw).includes(s.name));
+      const hit = direct
+        ? { spot: direct, i: (pageSeg.seg.spots || []).indexOf(direct) }
+        : bestSpotInSegment(pageSeg.seg, tokens);
+      if (hit) {
+        selectSpot(pageSeg.seg, hit.spot, hit.i);
+        return;
+      }
+      state.selectedSpot = null;
+      clearMark();
+      showDesc("找到了这一页", sceneText(pageSeg.seg) + "\n（" + pageName(pageSeg.seg) + "）");
+      return;
+    }
+  }
+
+  // 2) 没有脚本命中：退回页/段文本 + spot + OCR 的加权检索。
   let best = null;
   state.segs.forEach((seg, i) => {
     if (!seg.art_rect) return;
@@ -421,13 +629,12 @@ function runFind(raw) {
   });
   if (!best) { toast("没找到「" + q + "」，换个说法再试试"); return; }
 
-  jump(best.i, 0.35, true);
+  jump(best.i, 0.5, true, true);
 
   if (best.hit.kind === "spot" && best.hit.obj) {
     const spot = best.hit.obj;
-    setMark(best.seg, spotNorm(best.seg, spot), spot.name || "");
-    showInfo("找到了这个", spot.name || "画面里的东西", spot.desc || "",
-             "来自 " + pageName(best.seg));
+    const at = (best.seg.spots || []).indexOf(spot);
+    selectSpot(best.seg, spot, at);
     return;
   }
   const line = bestOcrLine(best.seg, tokens);
@@ -436,6 +643,7 @@ function runFind(raw) {
     showInfo("找到了这一行", line.text, "在影片的这一页上出现。", "来自 " + pageName(best.seg));
     return;
   }
+  state.selectedSpot = null;
   clearMark();
   showDesc("找到了这一帧", sceneText(best.seg) + "\n（" + pageName(best.seg) + "）");
 }
@@ -459,7 +667,7 @@ function findWord(raw) {
   });
   if (!best) { toast("这本书的画面文字里没有「" + q + "」"); return; }
 
-  jump(best.i, 0.35, true);
+  jump(best.i, 0.5, true, true);
   setMark(best.seg, ocrNorm(best.seg, best.line), best.line.text);
   const conf = Number(best.line.score);
   showInfo("查到「" + q + "」", best.line.text,
@@ -486,14 +694,13 @@ video.addEventListener("click", (ev) => {
   const u = (fx - ax) / (aw || 1);
   const v = (fy - ay) / (ah || 1);
 
-  const spot = (seg.spots || []).find(s => insideBox(u, v, spotNorm(seg, s), 0.035));
-  if (spot) {
+  const hit = spotAt(seg, u, v);
+  if (hit) {
     video.pause();
-    setMark(seg, spotNorm(seg, spot), spot.name || "");
-    showInfo("画面里的东西", spot.name || "这里有一处细节", spot.desc || "",
-             "来自 " + pageName(seg));
+    selectSpot(seg, hit.spot, hit.i);
     return;
   }
+  state.selectedSpot = null;
   clearMark();
   showDesc("这一页在讲", sceneText(seg));
 });
@@ -508,6 +715,8 @@ function wire() {
   $("#btnPrev").onclick = () => step(-1);
   $("#btnNext").onclick = () => step(1);
   $("#btnDescribe").onclick = describeFrame;
+  $("#btnSpots").onclick = () => toggleSpotPanel();
+  $("#spotPanelClose").onclick = () => toggleSpotPanel(false);
   $("#infoClose").onclick = hideInfo;
   $("#descClose").onclick = hideDesc;
 
@@ -545,6 +754,9 @@ function wire() {
       const seg = currentSeg();
       $("#segLabel").textContent = segLabel(seg);
       if (state.mark && seg && state.mark.id !== seg.id) clearMark();
+      if (state.selectedSpot && seg && state.selectedSpot.id !== seg.id) state.selectedSpot = null;
+      renderSpotPanel();
+      paint();
     }
     $("#timeNow").textContent = fmt(t);
     if (!state.scrubbing) seek.value = String(t);

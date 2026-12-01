@@ -258,6 +258,43 @@ select:focus-visible {
 .card p, .sheet p { margin: 0 0 6px; font-size: 14.5px; }
 .card-page { font-size: 12px; color: var(--soft); }
 
+/* ---------------------------------------------------------------- spots */
+.spot-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 21;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(52vh, 440px);
+  overflow: auto;
+  padding: 14px 16px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 16px 36px rgba(47, 42, 36, .24);
+}
+.spot-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.spot-panel-head b { font-size: 16px; }
+.spot-panel-note { margin: 2px 0 10px; font-size: 12.5px; line-height: 1.6; color: var(--soft); }
+.spot-list { display:grid; gap:8px; }
+.spot-row {
+  display:grid; gap:3px; width:100%; min-height:48px; padding:10px 12px;
+  text-align:left; border:1px solid var(--line); border-radius:12px;
+  background:#fffdf8; color:var(--ink); cursor:pointer; transition:.18s;
+}
+.spot-row:hover,.spot-row.selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  transform: translateY(-1px);
+}
+.spot-row b { font-size:14.5px; }
+.spot-row span { font-size:12px; line-height:1.5; color:#5c4c3d; }
+.spot-row .spot-row-meta { font-size:10.5px; letter-spacing:.08em; color:var(--accent-deep); }
+.spot-empty {
+  padding:14px 12px; border:1px dashed var(--line); border-radius:12px;
+  color:var(--soft); font-size:12.5px; line-height:1.6; background:#fffdf8;
+}
+
 .x {
   position: absolute;
   top: 6px; right: 6px;
@@ -300,4 +337,5 @@ select:focus-visible {
   .card, .sheet { left: 8px; right: 8px; bottom: 8px; max-width: none; }
   .sheet { bottom: 8px; }
   .card { bottom: 8px; }
+  .spot-panel { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46vh; }
 }

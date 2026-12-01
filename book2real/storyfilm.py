@@ -306,8 +306,10 @@ def _frames(book: dict, durs: list[float], timeline: list, on_progress=None):
                          "art_rect": [ax, ay, aw, ah],
                          "art": cover.get("art"), "text": title,
                          "scene": cover.get("scene", ""),
-                         "spots": [], "characters": [], "ocr_lines": [],
-                         "text_boxes": []})
+                         "spots": cover.get("spots") or [],
+                         "characters": cover.get("characters") or [],
+                         "ocr_lines": cover.get("ocr_lines") or [],
+                         "text_boxes": cover.get("text_boxes") or []})
         clock = 3.0
         pages = [p for p in pages if p.get("kind") != "cover"]
         total = len(pages)

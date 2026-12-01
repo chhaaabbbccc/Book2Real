@@ -54,10 +54,20 @@
   </form>
   <div class="row">
     <button class="ghost" id="btnDescribe" type="button">描述这一帧</button>
+    <button class="ghost" id="btnSpots" type="button">可点元素</button>
     <button class="ghost" id="btnMic" type="button" title="按住说出你要找的画面">🎤 语音提问</button>
   </div>
-  <p class="tip">搜索会跳到那一帧并暂停；点击画面可以看看那里有什么。</p>
+  <p class="tip">搜索会跳到那一帧并暂停；画面里带虚线的框就是可点元素，点一下看看。</p>
 </section>
+
+<aside class="spot-panel" id="spotPanel" hidden aria-live="polite">
+  <div class="spot-panel-head">
+    <b id="spotPanelTitle">这一帧的可点元素</b>
+    <button class="x" id="spotPanelClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <p class="spot-panel-note" id="spotPanelNote"></p>
+  <div class="spot-list" id="spotList"></div>
+</aside>
 
 <aside class="card" id="info" hidden aria-live="polite">
   <button class="x" id="infoClose" type="button" aria-label="关闭">×</button>

@@ -219,6 +219,40 @@ def _book_pages(book_id: str) -> list[dict]:
     return [p for p in pages or [] if isinstance(p, dict)]
 
 
+def _book_script(book_id: str) -> dict:
+    """官方 50 条 query 脚本（只回传检索需要的字段，不回传音频/密钥路径）。"""
+    for base in (ROOT / "books", ROOT / "data" / "books"):
+        book_dir = _within(base, book_id)
+        if book_dir is None:
+            continue
+        for rel in ("book.json", "reader/book.json"):
+            path = book_dir / rel
+            if not path.is_file():
+                continue
+            try:
+                book = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            script = book.get("script") if isinstance(book, dict) else None
+            items = script.get("items") if isinstance(script, dict) else None
+            if not isinstance(items, list):
+                continue
+            kept = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                row = {k: item.get(k) for k in ("no", "text", "type", "page",
+                                                "scene_query", "text_query") if item.get(k) is not None}
+                click = item.get("click")
+                if isinstance(click, dict) and click.get("target"):
+                    row["click"] = {"target": click["target"]}
+                if row.get("text"):
+                    kept.append(row)
+            if kept:
+                return {"items": kept}
+    return {"items": []}
+
+
 def _page_size_from_jpeg(book_id: str, page: dict) -> tuple[int, int]:
     """Read the source page size straight off ``books/<id>/pages/pNN.jpg``."""
     book_dir = _within(ROOT / "books", book_id)
@@ -295,11 +329,28 @@ def film_timeline(book_id: str) -> tuple[int, dict]:
         seg["source_w"], seg["source_h"] = w, h
         seg["mapping"] = how
         kinds.add(how)
+        # 老时间轴（或 cover）可能没写 spots；读者包里有就以读者包为准补上，
+        # 这样可点元素不会因为重新生成影片才出现。
+        if not seg.get("spots"):
+            page = by_id.get(str(seg.get("id") or ""))
+            if page is None:
+                num = _int_or_none(seg.get("source_page"))
+                if num and 1 <= num <= len(pages):
+                    page = pages[num - 1]
+            if page is not None:
+                seg["spots"] = page.get("spots") or []
+                if not seg.get("characters"):
+                    seg["characters"] = page.get("characters") or []
+                if not seg.get("ocr_lines"):
+                    seg["ocr_lines"] = page.get("ocr_lines") or []
+                if not seg.get("text_boxes"):
+                    seg["text_boxes"] = page.get("text_boxes") or []
     # the page needs to know whether the boxes are trustworthy; say so plainly
     data["mapping"] = "fallback" if "fallback" in kinds else (
         "book" if "book" in kinds else ("pages" if "pages" in kinds else "fallback"))
     data.setdefault("book_id", bid)
     data["run"] = film_dir.name
+    data["script"] = _book_script(bid)
     data["video_url"] = f"/api/film/{bid}/video"
     return 200, data
 

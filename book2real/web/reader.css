@@ -126,15 +126,23 @@ body.no-pinyin .punct{padding-top:0}
   background-image:radial-gradient(rgba(92,70,45,.18) .6px,transparent .7px);
   background-size:4px 4px;mix-blend-mode:multiply}
 .spots{position:absolute;inset:0;z-index:5}
-.spot{position:absolute;transform:translate(-50%,-50%);border:none;background:transparent;padding:0}
-.spot i{display:block;width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,248,235,.95);
-  background:color-mix(in srgb,var(--accent) 22%,transparent);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 14%,transparent),0 6px 16px rgba(0,0,0,.16);
-  animation:pulse 2.8s ease-out infinite}
-.spot i::after{content:"";display:block;width:8px;height:8px;margin:6px;border-radius:50%;
+.spot{position:absolute;transform:none;border:2px solid color-mix(in srgb,var(--accent) 65%,transparent);
+  border-radius:14px;background:color-mix(in srgb,var(--accent) 11%,transparent);padding:0;cursor:pointer;
+  min-width:28px;min-height:28px;transition:.18s;backdrop-filter:saturate(1.05);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 8%,transparent)}
+.spot i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;
+  border:2px solid rgba(255,248,235,.95);background:color-mix(in srgb,var(--accent) 22%,transparent);
+  box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 13%,transparent),0 5px 14px rgba(0,0,0,.16)}
+.spot i::after{content:"";display:block;width:7px;height:7px;margin:5.5px;border-radius:50%;
   background:color-mix(in srgb,var(--accent) 85%,#fff)}
-.spot span{position:absolute;left:50%;top:34px;transform:translateX(-50%);white-space:nowrap;
-  background:rgba(47,42,36,.88);color:#fff8ef;font-size:12px;padding:4px 9px;border-radius:999px;opacity:0;transition:.2s}
-.spot:hover span{opacity:1}
+.spot span{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);white-space:nowrap;
+  background:rgba(47,42,36,.9);color:#fff8ef;font-size:12px;padding:4px 9px;border-radius:999px;
+  opacity:0;transition:.18s;pointer-events:none}
+.spot:hover,.spot.selected{border-color:color-mix(in srgb,var(--accent) 92%,transparent);
+  background:color-mix(in srgb,var(--accent) 15%,transparent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent),0 8px 20px rgba(60,40,24,.14)}
+.spot:hover span,.spot.selected span{opacity:1}
+.spot.selected{border-style:solid}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 30%,transparent)}70%{box-shadow:0 0 0 16px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .scene-chip{position:absolute;left:22px;bottom:22px;z-index:6;border:1px solid rgba(255,255,255,.4);
   background:rgba(47,42,36,.78);color:#fff8ef;border-radius:999px;padding:10px 16px;font-size:13px;
@@ -195,6 +203,18 @@ body.no-pinyin .punct{padding-top:0}
 .char-card b{font-size:16px;display:block}
 .char-card small{color:var(--accent);font-size:11px;letter-spacing:.1em}
 .char-card p{margin:6px 0 0;font-size:12px;line-height:1.6;color:#5c4c3d}
+.drawer-note{margin:-8px 0 18px;font-size:12.5px;line-height:1.65;color:var(--soft)}
+.spot-list{display:grid;gap:10px}
+.spot-row{display:grid;gap:3px;width:100%;min-height:52px;padding:12px 14px;text-align:left;
+  border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.35);
+  color:var(--ink);cursor:pointer;transition:.18s}
+.spot-row:hover,.spot-row.selected{border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+  background:color-mix(in srgb,var(--accent) 7%,transparent);transform:translateY(-1px)}
+.spot-row b{font-size:15px}
+.spot-row span{font-size:12px;line-height:1.55;color:#5c4c3d}
+.spot-row .spot-row-meta{font-size:11px;letter-spacing:.08em;color:var(--accent)}
+.spot-empty{padding:18px 14px;border:1px dashed var(--line);border-radius:14px;color:var(--soft);
+  font-size:13px;line-height:1.7;background:rgba(255,255,255,.22)}
 
 .modal-backdrop{position:fixed;inset:0;background:rgba(38,29,21,.45);backdrop-filter:blur(3px);z-index:65}
 .modal{position:fixed;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);

@@ -1,7 +1,8 @@
 /* Interactive picture-book reader. No framework, no build step. */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const state = { books: [], book: null, index: 0, pinyin: true, size: 46, wordAt: [], currentWord: null };
+const state = { books: [], book: null, index: 0, pinyin: true, size: 46, wordAt: [], currentWord: null,
+                currentSpots: [], spotIndex: -1 };
 window.addEventListener("error", (e) => {
   const t = document.getElementById("toast");
   if (t) { t.textContent = "脚本错误：" + (e.message || "unknown"); t.hidden = false; }
@@ -215,9 +216,7 @@ function renderArt(page) {
   const base = `/books/${encodeURIComponent(state.book.book_id)}/reader/`;
   if (page.rig && page.rig.image) {
     renderRig(page, page.rig, base);
-    return;
-  }
-  if (page.art_fg && page.art_bg) {
+  } else if (page.art_fg && page.art_bg) {
     layers.innerHTML = `<div class="art-img art-bg" style="background-image:url('${base}${esc(page.art_bg)}')"></div>
       <div class="art-img art-fg" style="background-image:url('${base}${esc(page.art_fg)}')"></div>`;
   } else {
@@ -249,11 +248,15 @@ function renderArt(page) {
   };
   const spots = $("#spots");
   const pageSpots = resolveSpots(page);
+  state.currentSpots = pageSpots;
+  state.spotIndex = -1;
+  updateSpotButton(pageSpots.length);
   spots.innerHTML = "";
   pageSpots.forEach((s, i) => {
     const btn = document.createElement("button");
-    btn.className = "spot"; btn.dataset.i = i;
-    btn.innerHTML = `<i></i><span>${esc(s.name)}</span>`;
+    btn.className = "spot"; btn.dataset.i = i; btn.dataset.name = s.name || "";
+    btn.title = s.desc ? `${s.name}：${s.desc}` : (s.name || "可点元素");
+    btn.innerHTML = `<i aria-hidden="true"></i><span>${esc(s.name)}</span>`;
     btn.onclick = (e) => { e.stopPropagation(); showSpot(s); if (s.cid) openStage(castList().find(c => c.id === s.cid)); };
     spots.appendChild(btn);
   });
@@ -264,13 +267,80 @@ function renderArt(page) {
     if (h > r.height) { h = r.height; w = h * ar; }
     const ox = (r.width - w) / 2, oy = (r.height - h) / 2;
     $$(".spot", spots).forEach((btn, i) => {
-      const b = (pageSpots[i] && pageSpots[i].box) || [0, 0, .1, .1];
-      btn.style.left = (ox + (b[0] + b[2] / 2) * w) + "px";
-      btn.style.top = (oy + (b[1] + b[3] / 2) * h) + "px";
+      const raw = (pageSpots[i] && pageSpots[i].box) || [0, 0, .1, .1];
+      const b = [0, 1, 2, 3].map(k => Math.max(0, Math.min(1, Number(raw[k]) || 0)));
+      btn.style.left = (ox + b[0] * w) + "px";
+      btn.style.top = (oy + b[1] * h) + "px";
+      btn.style.width = Math.max(28, b[2] * w) + "px";
+      btn.style.height = Math.max(28, b[3] * h) + "px";
     });
   };
   state.layoutSpots();
-  $("#sceneChip").style.display = pageSpots.length ? "none" : "flex";
+  const chip = $("#sceneChip");
+  chip.style.display = "flex";
+  if (pageSpots.length) {
+    chip.innerHTML = `<span class="dot"></span> ${pageSpots.length} 个可点元素 · 点我看清单`;
+    chip.onclick = (e) => { e.stopPropagation(); openSpotDrawer(); };
+  } else {
+    chip.innerHTML = `<span class="dot"></span> 点一下画面，看看这一页发生了什么`;
+    chip.onclick = (e) => { e.stopPropagation(); showScene(page); };
+  }
+}
+
+function updateSpotButton(n) {
+  const btn = $("#btnSpots");
+  if (btn) btn.textContent = n ? `可点元素 ${n}` : "可点元素";
+}
+
+function markSelectedSpot(i) {
+  state.spotIndex = i;
+  $$("#spots .spot").forEach((btn, n) => btn.classList.toggle("selected", n === i));
+  $$("#spotList .spot-row").forEach((row, n) => row.classList.toggle("selected", n === i));
+}
+
+function openSpotDrawer() {
+  if (!state.book) return;
+  const page = state.book.pages[state.index];
+  const spots = resolveSpots(page);
+  state.currentSpots = spots;
+  const title = $("#spotDrawerTitle");
+  const pageNo = page.source_page || state.index + 1;
+  const total = state.book.pages.reduce((n, p) => n + resolveSpots(p).length, 0);
+  if (title) title.textContent = spots.length
+    ? `第 ${pageNo} 页 · ${spots.length} 个（全书 ${total}）`
+    : `第 ${pageNo} 页 · 可点元素（全书 ${total}）`;
+  const note = $("#spotDrawerNote");
+  if (note) note.textContent = spots.length
+    ? `全书共 ${total} 个可点元素；这是这一页的 ${spots.length} 个。点一行会定位到画面上的对应区域。`
+    : `全书共 ${total} 个可点元素，这一页没有预标注。你仍然可以点画面任意位置提问。`;
+  const list = $("#spotList");
+  if (list) {
+    list.innerHTML = spots.length ? spots.map((s, i) => `
+      <button class="spot-row" data-i="${i}" type="button">
+        <em class="spot-row-meta">可点 ${i + 1}</em>
+        <b>${esc(s.name || "画面里的东西")}</b>
+        <span>${esc(s.desc || "点一下看看这里有什么。")}</span>
+      </button>`).join("") : `<div class="spot-empty">这一页没有预标注的可点元素。你仍然可以点画面任意位置提问。</div>`;
+    $$(".spot-row", list).forEach(row => {
+      row.onclick = () => {
+        const i = +row.dataset.i;
+        closeSpotDrawer();
+        showSpot(spots[i]);
+      };
+    });
+  }
+  markSelectedSpot(state.spotIndex);
+  $("#spotDrawer").hidden = false;
+  $("#modalBackdrop").hidden = false;
+}
+
+function closeSpotDrawer() {
+  const drawer = $("#spotDrawer");
+  if (drawer) drawer.hidden = true;
+  const backdrop = $("#modalBackdrop");
+  const others = ["puppetModal", "videoModal", "importModal", "offlineModal", "charDrawer", "qaPanel"]
+    .some(id => { const n = document.getElementById(id); return n && !n.hidden; });
+  if (backdrop && !others) backdrop.hidden = true;
 }
 
 /* ------------------------------------------------------------- 2.5D rig
@@ -282,6 +352,8 @@ function showScene(page) {
   note.hidden = !note.hidden;
 }
 function showSpot(s) {
+  const at = state.currentSpots.indexOf(s);
+  if (at >= 0) markSelectedSpot(at);
   const note = $("#sceneNote");
   note.innerHTML = `<b>${esc(s.name)}</b>　${esc(s.desc || "")}`;
   note.hidden = false;
@@ -384,6 +456,7 @@ function go(i) {
   state.index = Math.max(0, Math.min(n - 1, i));
   $("#wordCard").hidden = true;
   qaClose();                       // 面板打开时翻页，面板自动收起
+  closeSpotDrawer();
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -543,6 +616,8 @@ $("#btnChars").onclick = () => {
   });
 };
 $("#charClose").onclick = closeAll;
+$("#btnSpots").onclick = openSpotDrawer;
+$("#spotClose").onclick = closeSpotDrawer;
 
 let beatTimers = [];
 let idleAnims = [];
@@ -713,6 +788,7 @@ $("#puppetBack").onclick = closeAll;
 function closeAll() {
   stopBeats();
   $("#charDrawer").hidden = true;
+  $("#spotDrawer").hidden = true;
   $("#puppetModal").hidden = true;
   $("#videoModal").hidden = true;
   $("#importModal").hidden = true;

@@ -20,6 +20,7 @@
   </label>
   <div class="actions">
     <button class="ghost" id="btnChars" title="人物卡">人物卡</button>
+    <button class="ghost" id="btnSpots" title="这一页的可点元素">可点元素</button>
     <button class="ghost" id="btnImport" title="导入新的绘本">导入绘本</button>
     <button class="primary" id="btnVideo">生成视频</button>
     <button class="ghost" id="btnOffline" title="离线缓存">离线缓存</button>
@@ -80,6 +81,12 @@
 <aside class="drawer" id="charDrawer" hidden>
   <div class="drawer-head"><h2>这本书里的人物</h2><button class="x" id="charClose">×</button></div>
   <div class="char-grid" id="charGrid"></div>
+</aside>
+
+<aside class="drawer" id="spotDrawer" hidden>
+  <div class="drawer-head"><h2 id="spotDrawerTitle">这一页的可点元素</h2><button class="x" id="spotClose">×</button></div>
+  <p class="drawer-note" id="spotDrawerNote"></p>
+  <div class="spot-list" id="spotList"></div>
 </aside>
 
 <div class="modal-backdrop" id="modalBackdrop" hidden></div>
