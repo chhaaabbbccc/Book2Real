@@ -22,7 +22,8 @@ const state = {
   scrubbing: false,
   listening: false,
   showSpots: true,
-  selectedSpot: null,  // { id, i }
+  selectedSpot: null,
+  spotScope: "frame",  // { id, i }
 };
 
 window.addEventListener("error", (e) => {
@@ -328,6 +329,16 @@ function selectSpot(seg, spot, i) {
   renderSpotPanel();
 }
 
+function spotRowHtml(spot, i, segIndex) {
+  const segAttr = segIndex == null ? "" : ` data-seg="${segIndex}"`;
+  return `
+    <button class="spot-row" data-i="${i}"${segAttr} type="button">
+      <em class="spot-row-meta">可点 ${i + 1}</em>
+      <b>${esc(spot.name || "画面里的东西")}</b>
+      <span>${esc(spot.desc || "点一下看看这里有什么。")}</span>
+    </button>`;
+}
+
 function renderSpotPanel() {
   const seg = currentSeg();
   const spots = (seg && seg.spots) || [];
@@ -338,21 +349,40 @@ function renderSpotPanel() {
   const title = $("#spotPanelTitle");
   const note = $("#spotPanelNote");
   const total = state.segs.reduce((n, s) => n + ((s.spots || []).length), 0);
-  if (title) title.textContent = `${pageName(seg)} · ${spots.length} 个（全书 ${total}）`;
-  if (note) note.textContent = spots.length
-    ? `全书共 ${total} 个可点元素；这一帧 ${spots.length} 个。带虚线/描边的框就是可点元素，点一行或直接点画面。`
-    : `全书共 ${total} 个可点元素，这一帧没有预标注。点画面任意位置，仍然可以问“这里是什么”。`;
+  const scope = state.spotScope === "book" ? "book" : "frame";
+  $("#spotScopeFrame").classList.toggle("on", scope === "frame");
+  $("#spotScopeBook").classList.toggle("on", scope === "book");
   const list = $("#spotList");
   if (!list) return;
-  list.innerHTML = spots.length ? spots.map((spot, i) => `
-    <button class="spot-row" data-i="${i}" type="button">
-      <em class="spot-row-meta">可点 ${i + 1}</em>
-      <b>${esc(spot.name || "画面里的东西")}</b>
-      <span>${esc(spot.desc || "点一下看看这里有什么。")}</span>
-    </button>`).join("") : `<div class="spot-empty">这一帧没有预标注的可点元素。点画面任意位置，仍然可以问“这里是什么”。</div>`;
+
+  if (scope === "book") {
+    if (title) title.textContent = `全书 · ${total} 个可点元素`;
+    if (note) note.textContent = "按页列出全书可点元素；点一行会跳到那一页并高亮对应元素。";
+    let html = "";
+    state.segs.forEach((s, si) => {
+      const ss = s.spots || [];
+      if (!ss.length) return;
+      html += `<div class="spot-group">${pageName(s)} · ${ss.length} 个</div>`;
+      html += ss.map((spot, i) => spotRowHtml(spot, i, si)).join("");
+    });
+    list.innerHTML = html || `<div class="spot-empty">全书还没有预标注的可点元素。</div>`;
+  } else {
+    if (title) title.textContent = `${pageName(seg)} · ${spots.length} 个（全书 ${total}）`;
+    if (note) note.textContent = spots.length
+      ? `全书共 ${total} 个可点元素；这一帧 ${spots.length} 个。带虚线/描边的框就是可点元素，点一行或直接点画面。`
+      : `全书共 ${total} 个可点元素，这一帧没有预标注。点画面任意位置，仍然可以问“这里是什么”。`;
+    list.innerHTML = spots.length ? spots.map((spot, i) => spotRowHtml(spot, i)).join("")
+      : `<div class="spot-empty">这一帧没有预标注的可点元素。点画面任意位置，仍然可以问“这里是什么”。</div>`;
+  }
   $$(".spot-row", list).forEach(row => {
     const i = +row.dataset.i;
-    row.onclick = () => selectSpot(seg, spots[i], i);
+    if (row.dataset.seg != null) {
+      const si = +row.dataset.seg;
+      const target = state.segs[si];
+      row.onclick = () => selectSpot(target, (target.spots || [])[i], i);
+    } else {
+      row.onclick = () => selectSpot(seg, spots[i], i);
+    }
   });
 }
 
@@ -765,6 +795,8 @@ function wire() {
   $("#btnDescribe").onclick = describeFrame;
   $("#btnSpots").onclick = () => toggleSpotPanel();
   $("#spotPanelClose").onclick = () => toggleSpotPanel(false);
+  $("#spotScopeFrame").onclick = () => { state.spotScope = "frame"; renderSpotPanel(); };
+  $("#spotScopeBook").onclick = () => { state.spotScope = "book"; renderSpotPanel(); };
   $("#infoClose").onclick = hideInfo;
   $("#descClose").onclick = hideDesc;
 

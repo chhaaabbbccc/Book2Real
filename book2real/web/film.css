@@ -276,6 +276,14 @@ select:focus-visible {
 .spot-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .spot-panel-head b { font-size: 16px; }
 .spot-panel-note { margin: 2px 0 10px; font-size: 12.5px; line-height: 1.6; color: var(--soft); }
+.spot-tabs { display:flex; gap:8px; margin: 0 0 10px; }
+.spot-tab { min-height: 44px; padding: 0 15px; border:1px solid var(--line); border-radius:999px;
+  background:#fffdf8; color:var(--soft); cursor:pointer; transition:.18s; }
+.spot-tab.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-deep);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.spot-group { display:flex; align-items:center; gap:8px; margin:8px 0 2px; font-size:11px;
+  letter-spacing:.1em; color:var(--soft); }
+.spot-group::after { content:""; flex:1; height:1px; background:var(--line); }
 .spot-list { display:grid; gap:8px; }
 .spot-row {
   display:grid; gap:3px; width:100%; min-height:48px; padding:10px 12px;
